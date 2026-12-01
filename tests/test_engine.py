@@ -109,8 +109,16 @@ ok("scores are never negative (tie-break bias is hidden)", all(r["score"] >= 0 f
 ok("analysis works with zero networks", all(not b["seen"] for b in wifi.analyze([], None)))
 # ---- settings
 d = tempfile.mkdtemp(prefix="ws-"); p = os.path.join(d, "settings.json"); s = storage.Settings(p)
-ok("settings defaults", s.data == {"interval": 15, "units": "percent"})
-ok("settings validated and saved", s.update({"interval": 30, "units": "dbm"}) == {"interval": 30, "units": "dbm"} and storage.Settings(p).data == {"interval": 30, "units": "dbm"})
+ok("settings defaults", s.data == {"interval": 15, "units": "percent", "capture_dir": ""})
+ok("settings validated and saved", s.update({"interval": 30, "units": "dbm"}) == {"interval": 30, "units": "dbm", "capture_dir": ""} and storage.Settings(p).data == {"interval": 30, "units": "dbm", "capture_dir": ""})
+import os as _os
+ok("capture_dir setting: absolute path saved, relative/NUL/non-string refused", s.update({"capture_dir": _os.path.abspath("/tmp/caps")})["capture_dir"] == _os.path.abspath("/tmp/caps") and storage.Settings(p).data["capture_dir"] == _os.path.abspath("/tmp/caps"))
+for _v in ("rel/dir", "a\x00b", 5, None):
+    try:
+        s.update({"capture_dir": _v}); _bad = True
+    except ValueError:
+        _bad = False
+    ok("capture_dir %r refused" % (_v,), not _bad)
 for bad in [{"interval": 7}, {"interval": True}, {"interval": "15"}, {"units": "mph"}, {"nope": 1}]:
     try: s.update(bad); r = False
     except ValueError: r = True

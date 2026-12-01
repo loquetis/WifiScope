@@ -1,0 +1,372 @@
+﻿[
+ {
+  "Group": "Killer(R) Wi-Fi 6 AX1650x 160MHz Wireless Network Adapter (200NGW)",
+  "Components": [
+   {
+    "Name": "Killer(R) Wi-Fi 6 AX1650x 160MHz Wireless Network Adapter (200NGW)",
+    "DriverName": "Netwtw10.sys",
+    "Type": "Miniport",
+    "Id": 14,
+    "Properties": [
+     {
+      "Name": "MAC Address",
+      "Value": "02-AA-BB-CC-00-11"
+     },
+     {
+      "Name": "NdisMedium",
+      "Value": "Wi-Fi"
+     },
+     {
+      "Name": "ifIndex",
+      "Value": 2
+     },
+     {
+      "Name": "Ndis Object",
+      "Value": true
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "Group": "WAN Miniport (Network Monitor)",
+  "Components": [
+   {
+    "Name": "WAN Miniport (Network Monitor)",
+    "DriverName": "ndiswan.sys",
+    "Type": "Miniport",
+    "Id": 4,
+    "Properties": [
+     {
+      "Name": "NdisMedium",
+      "Value": "Ethernet"
+     },
+     {
+      "Name": "ifIndex",
+      "Value": 4
+     },
+     {
+      "Name": "Ndis Object",
+      "Value": true
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "Group": "Microsoft Wi-Fi Direct Virtual Adapter #2",
+  "Components": [
+   {
+    "Name": "Microsoft Wi-Fi Direct Virtual Adapter #2",
+    "DriverName": "vwifimp.sys",
+    "Type": "Miniport",
+    "Id": 3,
+    "Properties": [
+     {
+      "Name": "MAC Address",
+      "Value": "02-AA-BB-CC-00-14"
+     },
+     {
+      "Name": "NdisMedium",
+      "Value": "Wi-Fi"
+     },
+     {
+      "Name": "ifIndex",
+      "Value": 6
+     },
+     {
+      "Name": "Ndis Object",
+      "Value": true
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "Group": "OpenVPN Data Channel Offload for ExpressVPN",
+  "Components": [
+   {
+    "Name": "OpenVPN Data Channel Offload for ExpressVPN",
+    "DriverName": "netadaptercx.sys",
+    "Type": "Miniport",
+    "Id": 2,
+    "Properties": [
+     {
+      "Name": "NdisMedium",
+      "Value": "Generic IP"
+     },
+     {
+      "Name": "ifIndex",
+      "Value": 7
+     },
+     {
+      "Name": "Ndis Object",
+      "Value": true
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "Group": "WAN Miniport (PPPOE)",
+  "Components": [
+   {
+    "Name": "WAN Miniport (PPPOE)",
+    "DriverName": "raspppoe.sys",
+    "Type": "Miniport",
+    "Id": 7,
+    "Properties": [
+     {
+      "Name": "NdisMedium",
+      "Value": "Connection-Oriented WAN"
+     },
+     {
+      "Name": "ifIndex",
+      "Value": 9
+     },
+     {
+      "Name": "Ndis Object",
+      "Value": true
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "Group": "WAN Miniport (L2TP)",
+  "Components": [
+   {
+    "Name": "WAN Miniport (L2TP)",
+    "DriverName": "rasl2tp.sys",
+    "Type": "Miniport",
+    "Id": 9,
+    "Properties": [
+     {
+      "Name": "NdisMedium",
+      "Value": "Connection-Oriented WAN"
+     },
+     {
+      "Name": "ifIndex",
+      "Value": 10
+     },
+     {
+      "Name": "Ndis Object",
+      "Value": true
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "Group": "WAN Miniport (IKEv2)",
+  "Components": [
+   {
+    "Name": "WAN Miniport (IKEv2)",
+    "DriverName": "AgileVpn.sys",
+    "Type": "Miniport",
+    "Id": 10,
+    "Properties": [
+     {
+      "Name": "NdisMedium",
+      "Value": "Connection-Oriented WAN"
+     },
+     {
+      "Name": "ifIndex",
+      "Value": 12
+     },
+     {
+      "Name": "Ndis Object",
+      "Value": true
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "Group": "WAN Miniport (IPv6)",
+  "Components": [
+   {
+    "Name": "WAN Miniport (IPv6)",
+    "DriverName": "ndiswan.sys",
+    "Type": "Miniport",
+    "Id": 5,
+    "Properties": [
+     {
+      "Name": "NdisMedium",
+      "Value": "Ethernet"
+     },
+     {
+      "Name": "ifIndex",
+      "Value": 13
+     },
+     {
+      "Name": "Ndis Object",
+      "Value": true
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "Group": "Bluetooth Device (Personal Area Network)",
+  "Components": [
+   {
+    "Name": "Bluetooth Device (Personal Area Network)",
+    "DriverName": "bthpan.sys",
+    "Type": "Miniport",
+    "Id": 1,
+    "Properties": [
+     {
+      "Name": "MAC Address",
+      "Value": "02-AA-BB-CC-00-13"
+     },
+     {
+      "Name": "NdisMedium",
+      "Value": "Ethernet"
+     },
+     {
+      "Name": "ifIndex",
+      "Value": 14
+     },
+     {
+      "Name": "Ndis Object",
+      "Value": true
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "Group": "Microsoft Wi-Fi Direct Virtual Adapter",
+  "Components": [
+   {
+    "Name": "Microsoft Wi-Fi Direct Virtual Adapter",
+    "DriverName": "vwifimp.sys",
+    "Type": "Miniport",
+    "Id": 12,
+    "Properties": [
+     {
+      "Name": "MAC Address",
+      "Value": "02-AA-BB-CC-00-12"
+     },
+     {
+      "Name": "NdisMedium",
+      "Value": "Wi-Fi"
+     },
+     {
+      "Name": "ifIndex",
+      "Value": 15
+     },
+     {
+      "Name": "Ndis Object",
+      "Value": true
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "Group": "Killer E2500 Gigabit Ethernet Controller",
+  "Components": [
+   {
+    "Name": "Killer E2500 Gigabit Ethernet Controller",
+    "DriverName": "e2xw10x64.sys",
+    "Type": "Miniport",
+    "Id": 13,
+    "Properties": [
+     {
+      "Name": "MAC Address",
+      "Value": "02-AA-BB-CC-00-15"
+     },
+     {
+      "Name": "NdisMedium",
+      "Value": "Ethernet"
+     },
+     {
+      "Name": "ifIndex",
+      "Value": 17
+     },
+     {
+      "Name": "Ndis Object",
+      "Value": true
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "Group": "WAN Miniport (PPTP)",
+  "Components": [
+   {
+    "Name": "WAN Miniport (PPTP)",
+    "DriverName": "raspptp.sys",
+    "Type": "Miniport",
+    "Id": 8,
+    "Properties": [
+     {
+      "Name": "NdisMedium",
+      "Value": "Connection-Oriented WAN"
+     },
+     {
+      "Name": "ifIndex",
+      "Value": 18
+     },
+     {
+      "Name": "Ndis Object",
+      "Value": true
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "Group": "WAN Miniport (SSTP)",
+  "Components": [
+   {
+    "Name": "WAN Miniport (SSTP)",
+    "DriverName": "rassstp.sys",
+    "Type": "Miniport",
+    "Id": 11,
+    "Properties": [
+     {
+      "Name": "NdisMedium",
+      "Value": "Connection-Oriented WAN"
+     },
+     {
+      "Name": "ifIndex",
+      "Value": 19
+     },
+     {
+      "Name": "Ndis Object",
+      "Value": true
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "Group": "WAN Miniport (IP)",
+  "Components": [
+   {
+    "Name": "WAN Miniport (IP)",
+    "DriverName": "ndiswan.sys",
+    "Type": "Miniport",
+    "Id": 6,
+    "Properties": [
+     {
+      "Name": "NdisMedium",
+      "Value": "Ethernet"
+     },
+     {
+      "Name": "ifIndex",
+      "Value": 20
+     },
+     {
+      "Name": "Ndis Object",
+      "Value": true
+     }
+    ]
+   }
+  ]
+ }
+]

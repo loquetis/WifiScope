@@ -9,6 +9,7 @@ import threading
 import time
 
 import appserver
+import capture
 import storage
 import wifi
 from appserver import BadRequest
@@ -17,7 +18,7 @@ kit = appserver.Kit("WifiScope", "WIFISCOPE_PORT", 8775)
 HOST, PORT = appserver.HOST, kit.port
 last_seen = kit.last_seen
 build_server = kit.build_server
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 log = logging.getLogger("wifiscope.server")
 quit_event = threading.Event()
 ACTIVE_WINDOW = 45.0
@@ -130,11 +131,16 @@ class Monitor:
 M = None
 SETTINGS = None
 OPENER = None
+CAP = None
+DESKTOP = None
+ELEVATED_ARG = False
 
 
-def init(netsh=None, opener=None, settle=4.0, settings_path=None):
-    global M, SETTINGS, OPENER
+def init(netsh=None, opener=None, settle=4.0, settings_path=None, pktmon=None, admin=None, desktop=None, data_dir=None):
+    global M, SETTINGS, OPENER, CAP, DESKTOP
     SETTINGS = storage.Settings(settings_path)
+    DESKTOP = desktop or capture.Desktop()
+    CAP = capture.CaptureManager(pktmon, data_dir or storage.DATA_DIR, admin)
     OPENER = opener or (lambda uri: os.startfile(uri))      # noqa: S606 - fixed Windows settings URI only
     M = Monitor(netsh or wifi.Netsh(), SETTINGS, lambda: time.time() - kit.last_seen() < ACTIVE_WINDOW, settle)
 
@@ -151,9 +157,15 @@ def on_start():
             pass
     kit.touch()
     M.start()
+    try:
+        CAP.recover()
+    except Exception:  # noqa: BLE001
+        log.exception("capture recovery failed")
 
 
 def on_stop():
+    if CAP:
+        CAP.shutdown()                  # never leave a Packet Monitor session running
     if M:
         M.shutdown()
 
@@ -245,3 +257,94 @@ def open_location(_b):
 def quit_app(_b):
     quit_event.set()
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------------------------------- packet capture
+def _cap_folder():
+    return SETTINGS.data.get("capture_dir") or capture.default_folder()
+
+
+@kit.get("/api/capture")
+def capture_status(q):
+    snap = CAP.snapshot(with_adapters=True, refresh=q.get("refresh") == "1")
+    snap["folder"] = _cap_folder()
+    snap["default_folder"] = capture.default_folder()
+    snap["elevated_launch"] = ELEVATED_ARG
+    return snap
+
+
+@kit.post("/api/capture/start")
+def capture_start(body):
+    try:
+        snap = CAP.start(body if isinstance(body, dict) else {}, _cap_folder())
+    except capture.CaptureError as e:
+        raise BadRequest(str(e)) from None
+    folder = (body or {}).get("folder")
+    if isinstance(folder, str) and folder.strip() and folder.strip() != SETTINGS.data.get("capture_dir"):
+        try:
+            SETTINGS.update({"capture_dir": folder.strip()})
+        except ValueError:
+            pass
+    return {"ok": True, "capture": snap}
+
+
+@kit.post("/api/capture/stop")
+def capture_stop(_b):
+    return {"ok": True, "capture": CAP.stop()}
+
+
+@kit.post("/api/capture/elevate")
+def capture_elevate(_b):
+    if CAP.admin():
+        return {"ok": False, "error": "WifiScope already has administrator rights."}
+    if CAP.state != "idle":
+        return {"ok": False, "error": "Finish the current capture first."}
+    try:
+        started = DESKTOP.elevate(os.environ.get("WIFISCOPE_PORT") and PORT)
+    except Exception as e:  # noqa: BLE001
+        log.exception("elevation failed")
+        return {"ok": False, "error": "Could not ask Windows for administrator rights: %s" % e}
+    if not started:
+        return {"ok": False, "error": "Administrator permission was not granted, so WifiScope is still running as before. You can try again, or right-click WifiScope.exe and choose Run as administrator."}
+    threading.Timer(1.0, quit_event.set).start()        # the elevated copy takes over this window's job
+    return {"ok": True, "quitting": True}
+
+
+@kit.post("/api/capture/browse")
+def capture_browse(_b):
+    try:
+        folder = DESKTOP.browse_folder(_cap_folder())
+    except capture.CaptureError as e:
+        return {"ok": False, "error": str(e)}
+    if folder:
+        SETTINGS.update({"capture_dir": folder})
+    return {"ok": True, "folder": folder or _cap_folder(), "picked": bool(folder)}
+
+
+@kit.post("/api/capture/open-folder")
+def capture_open_folder(_b):
+    last = CAP.last or {}
+    folder, f = (last.get("folder") or _cap_folder()), last.get("file") or ""
+    try:
+        if not os.path.isdir(folder):
+            raise capture.CaptureError("That folder does not exist yet. It is created when you start a capture.")
+        DESKTOP.open_folder(folder, f if f and os.path.isfile(f) else None)
+        return {"ok": True}
+    except (capture.CaptureError, OSError) as e:
+        return {"ok": False, "error": str(e)}
+
+
+@kit.post("/api/capture/open-wireshark")
+def capture_open_wireshark(_b):
+    last = CAP.last or {}
+    f = last.get("file") or ""
+    exe = capture.find_wireshark()
+    if not exe:
+        return {"ok": False, "error": "Wireshark is not installed. Install it from wireshark.org, or open the .pcapng file with any packet viewer."}
+    if not f or not os.path.isfile(f):
+        return {"ok": False, "error": "There is no saved capture to open yet."}
+    try:
+        DESKTOP.open_wireshark(exe, f)
+        return {"ok": True}
+    except OSError as e:
+        return {"ok": False, "error": "Could not start Wireshark: %s" % e}

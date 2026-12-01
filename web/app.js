@@ -10,13 +10,13 @@
   const sigClass = (p) => (p >= 65 ? "good" : p >= 40 ? "ok" : "poor");
   const hue = (s) => { let h = 0; for (const c of s || "?") h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 
-  const TITLES = { networks: "Networks", channels: "Channels", signal: "Signal graph", settings: "Settings & about" };
+  const TITLES = { networks: "Networks", channels: "Channels", signal: "Signal graph", capture: "Packet capture", settings: "Settings & about" };
   function show(v) {
     S.view = v;
     document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
     $("#view-title").textContent = TITLES[v];
     for (const k of Object.keys(TITLES)) $("#v-" + k).hidden = k !== v;
-    if (v === "channels") loadChannels(); else if (v === "signal") loadSignal(); else if (v === "settings") renderSettings();
+    if (v === "channels") loadChannels(); else if (v === "signal") loadSignal(); else if (v === "capture") loadCapture(true); else if (v === "settings") renderSettings();
   }
   document.querySelectorAll(".nav-btn").forEach((b) => b.addEventListener("click", () => show(b.dataset.view)));
 
@@ -27,8 +27,9 @@
       renderStatus();
       if (S.status.scans !== S.scans) { S.scans = S.status.scans; await loadNetworks(); if (S.view === "channels") await loadChannels(); }
       if (S.view === "signal") await loadSignal();
+      if (S.view === "capture") await loadCapture(false);
     } catch (e) { $("#status").textContent = "Cannot reach WifiScope: " + e.message; $("#status").className = "status error"; }
-    clearTimeout(S.timer); S.timer = setTimeout(tick, document.hidden ? 8000 : 2000);
+    clearTimeout(S.timer); S.timer = setTimeout(tick, document.hidden ? 8000 : S.view === "capture" && S.cap && S.cap.state !== "idle" ? 1000 : 2000);
   }
   document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
   async function loadNetworks() { const r = await api("/api/networks"); S.nets = r.networks; S.connBssid = r.connected_bssid; renderNets(); }
@@ -182,6 +183,101 @@
   $("#btn-quit").addEventListener("click", async () => {
     if (await confirmDialog("Quit WifiScope?", "Scanning stops and this window closes.", "Quit", true)) { try { await post("/api/quit", {}); } catch { /* going away */ } document.body.textContent = "WifiScope has quit. You can close this window."; }
   });
+
+  // ------------------------------------------------------------------ packet capture
+  const bytes = window.Kit.bytes, dur = window.Kit.dur;
+  const CAPFIELDS = ["c-adapter", "c-pktsize", "c-seconds", "c-packets", "c-ip", "c-port", "c-proto", "c-maxmb"];
+  let capFolderTouched = false, capBusy = false, capAdapterTouched = false;
+  async function loadCapture(force) {
+    try {
+      const c = await api("/api/capture" + (force ? "?refresh=1" : ""));
+      S.cap = c; renderCapture(c);
+    } catch (e) { toast(e.message, true); }
+  }
+  function renderCapture(c) {
+    $("#cap-honest").textContent = c.honesty;
+    $("#n-cap").textContent = c.state === "running" ? "●" : "";
+    const box = clear($("#cap-banners")), live = c.state !== "idle", usable = c.pktmon && c.admin;
+    if (!c.pktmon) {
+      box.appendChild(el("div", { className: "notice danger" }, el("b", { text: "Packet Monitor (pktmon) was not found. " }), el("span", { text: "Windows 10 version 1809 or newer includes it. Packet capture is unavailable on this PC." })));
+    } else if (!c.admin) {
+      const b = el("button", { type: "button", className: "primary", text: "Restart as administrator" });
+      b.addEventListener("click", elevate);
+      box.appendChild(el("div", { className: "notice warn" }, el("b", { text: "Run as administrator to capture. " }), el("span", { text: "Windows only lets administrators use Packet Monitor. WifiScope can restart itself with a Windows permission prompt (UAC); you can also right-click WifiScope.exe and choose “Run as administrator”." }), el("div", { className: "actions" }, b)));
+    }
+    if (c.notice) box.appendChild(el("div", { className: "notice" }, el("span", { text: c.notice })));
+    if (c.message) box.appendChild(el("div", { className: "notice danger" }, el("span", { text: c.message })));
+    if (c.adapters_error) box.appendChild(el("div", { className: "notice warn" }, el("span", { text: c.adapters_error })));
+    // adapter list (only rebuilt when it changes, so the user's choice is kept)
+    const sel = $("#c-adapter"), key = JSON.stringify((c.adapters || []).map((a) => a.id + a.name));
+    if (sel.dataset.key !== key) {
+      const keep = sel.value; clear(sel);
+      sel.appendChild(el("option", { value: "nics", text: "All network adapters" }));
+      for (const a of c.adapters || []) sel.appendChild(el("option", { value: String(a.id), text: a.name + (a.medium ? " (" + a.medium + ")" : "") }));
+      sel.value = capAdapterTouched && [...sel.options].some((o) => o.value === keep) ? keep : (c.adapters && c.adapters[0] && c.adapters[0].medium === "Wi-Fi" ? String(c.adapters[0].id) : "nics");
+      sel.dataset.key = key;
+    }
+    if (!capFolderTouched && document.activeElement !== $("#c-folder")) $("#c-folder").value = c.folder || "";
+    for (const id of CAPFIELDS.concat(["c-folder", "c-browse"])) $("#" + id).disabled = live;
+    $("#cap-start").disabled = live || !usable || capBusy;
+    $("#cap-start-hint").textContent = !c.pktmon ? "" : !c.admin ? "Needs administrator rights." : "";
+    $("#cap-live-panel").hidden = !c.run;
+    if (c.run) renderLive(c.run);
+    const last = c.last;
+    $("#cap-result").hidden = !last;
+    if (last) renderLast(c, last);
+  }
+  function renderLive(r) {
+    const card = (l, v, sub) => el("div", { className: "card" }, el("div", { className: "label", text: l }), el("div", { className: "value", text: v }), el("div", { className: "sub", text: sub || "" }));
+    $("#cap-live-title").textContent = r.finishing ? "Stopping and saving…" : "Capturing on " + r.adapter;
+    $("#cap-stop").disabled = r.finishing;
+    const c = clear($("#cap-live"));
+    c.appendChild(card("Packets", r.counters_ok ? num(r.packets) : "—", r.packet_limit ? "stops at " + num(r.packet_limit) : "no packet limit"));
+    c.appendChild(card("Traffic captured", r.counters_ok ? bytes(r.bytes) : "—", "log file " + bytes(r.file_bytes)));
+    c.appendChild(card("Elapsed", dur(r.elapsed), r.seconds ? "stops at " + dur(r.seconds) : "until you stop it"));
+    $("#cap-live-note").textContent = "Filter: " + r.filter + ". Saving to " + r.folder + ". Closing WifiScope also stops and saves the capture.";
+  }
+  function renderLast(c, l) {
+    const b = clear($("#cap-result-body"));
+    if (l.valid) {
+      b.appendChild(el("div", { className: "notice ok" }, el("b", { text: num(l.packets) + (l.packets === 1 ? " packet" : " packets") + ", " + bytes(l.bytes) + ". " }), el("span", { text: "Saved after " + dur(l.seconds) + " (" + l.reason + ")." + (l.packets === 0 ? " Nothing matched, so the file is empty. Check the adapter and filter." : "") })));
+      b.appendChild(el("div", { className: "mono small", text: l.file }));
+    } else {
+      b.appendChild(el("div", { className: "notice danger" }, el("span", { text: l.error || "The capture was not saved." })));
+      if (l.etl) b.appendChild(el("div", { className: "mono small", text: "Raw log kept at " + l.etl }));
+    }
+    b.appendChild(el("div", { className: "small muted", text: "Adapter: " + l.adapter + ". Filter: " + l.filter + "." }));
+    const LT = { 1: "Ethernet frames", 105: "802.11 Wi-Fi frames", 101: "raw IP packets" };
+    if (l.valid && l.interfaces && l.interfaces.length) b.appendChild(el("div", { className: "small muted", text: "In the file: " + l.interfaces.map((i) => i.name + " (" + (LT[i.linktype] || "link type " + i.linktype) + ", " + num(i.packets) + ")").join("; ") + "." }));
+    $("#cap-open-ws").disabled = !(l.valid && c.wireshark);
+    $("#cap-ws-hint").textContent = c.wireshark ? "" : "Wireshark is not installed (wireshark.org). The .pcapng opens in any packet viewer.";
+  }
+  function capBody() {
+    const n = (id) => { const v = $("#" + id).value.trim(); return v === "" ? null : Number(v); };
+    const a = $("#c-adapter").value;
+    return { adapter: a === "nics" ? "nics" : Number(a), seconds: n("c-seconds"), packets: n("c-packets"), pkt_size: Number($("#c-pktsize").value), max_mb: n("c-maxmb"),
+             ip: $("#c-ip").value.trim(), port: n("c-port"), proto: $("#c-proto").value, folder: $("#c-folder").value.trim() };
+  }
+  async function capAction(fn) { capBusy = true; try { await fn(); } catch (e) { toast(e.message, true); } finally { capBusy = false; await loadCapture(false); } }
+  $("#cap-start").addEventListener("click", () => capAction(async () => { await post("/api/capture/start", capBody()); capFolderTouched = false; toast("Capture started"); }));
+  $("#cap-stop").addEventListener("click", () => capAction(async () => { await post("/api/capture/stop", {}); }));
+  $("#c-adapter").addEventListener("change", () => { capAdapterTouched = true; });
+  $("#c-folder").addEventListener("input", () => { capFolderTouched = true; });
+  $("#c-browse").addEventListener("click", () => capAction(async () => {
+    const r = await post("/api/capture/browse", {});
+    if (!r.ok) { toast(r.error, true); return; }
+    if (r.picked) { $("#c-folder").value = r.folder; capFolderTouched = false; }
+  }));
+  $("#cap-open-folder").addEventListener("click", async () => { try { const r = await post("/api/capture/open-folder", {}); if (!r.ok) toast(r.error, true); } catch (e) { toast(e.message, true); } });
+  $("#cap-open-ws").addEventListener("click", async () => { try { const r = await post("/api/capture/open-wireshark", {}); if (!r.ok) toast(r.error, true); } catch (e) { toast(e.message, true); } });
+  async function elevate() {
+    try {
+      const r = await post("/api/capture/elevate", {});
+      if (!r.ok) { toast(r.error, true); return; }
+      document.body.textContent = "Restarting WifiScope as administrator… approve the Windows prompt. A new WifiScope window opens in a moment; you can close this one.";
+    } catch (e) { toast(e.message, true); }
+  }
+  if (location.hash === "#capture") show("capture");
   window.addEventListener("resize", () => { if (S.view === "channels") renderBands(); else if (S.view === "signal" && S.sig) renderSignal(); });
   tick();
 })();

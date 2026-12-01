@@ -19,6 +19,7 @@
         <li><button type="button" class="nav-btn active" data-view="networks">Networks <span class="count" id="n-aps"></span></button></li>
         <li><button type="button" class="nav-btn" data-view="channels">Channels</button></li>
         <li><button type="button" class="nav-btn" data-view="signal">Signal graph</button></li>
+        <li><button type="button" class="nav-btn" data-view="capture">Packet capture <span class="count" id="n-cap"></span></button></li>
         <li><button type="button" class="nav-btn" data-view="settings">Settings &amp; about</button></li>
       </ul></nav>
       <div class="side-status" role="status" aria-live="polite"><div class="label">Wi-Fi</div><div id="side-text" class="small muted">Starting…</div></div>
@@ -67,6 +68,37 @@
           <p class="small muted">Samples are taken every 2 seconds while this window is open. Shaded marks show where your PC switched to a different access point (roaming).</p>
         </div>
 
+        <div id="v-capture" class="stack" hidden>
+          <p class="note" id="cap-honest"></p>
+          <div id="cap-banners" class="stack tight"></div>
+          <div class="panel" id="cap-live-panel" hidden>
+            <div class="panel-head"><h2 id="cap-live-title">Capturing…</h2><button type="button" id="cap-stop" class="danger">Stop and save</button></div>
+            <div id="cap-live" class="cards"></div>
+            <p class="small muted" id="cap-live-note"></p>
+          </div>
+          <div class="panel" id="cap-form">
+            <h2>New capture</h2>
+            <div class="grid2">
+              <label class="field"><span>Adapter</span><select id="c-adapter"><option value="nics">All network adapters</option></select></label>
+              <label class="field"><span>Packet size kept</span><select id="c-pktsize"><option value="0">Whole packets</option><option value="256">First 256 bytes</option><option value="128">First 128 bytes (smallest files)</option></select></label>
+              <label class="field"><span>Stop after (seconds, blank = until I stop it)</span><input type="number" id="c-seconds" min="1" max="86400" value="60" inputmode="numeric"></label>
+              <label class="field"><span>Stop after (packets, blank = no limit)</span><input type="number" id="c-packets" min="1" max="100000000" placeholder="no limit" inputmode="numeric"></label>
+              <label class="field"><span>Filter: IP address or range</span><input type="text" id="c-ip" placeholder="e.g. 192.168.1.20 or 10.0.0.0/24" maxlength="64" autocomplete="off" spellcheck="false"></label>
+              <label class="field"><span>Filter: port</span><input type="number" id="c-port" min="1" max="65535" placeholder="any" inputmode="numeric"></label>
+              <label class="field"><span>Filter: protocol</span><select id="c-proto"><option value="any">Any</option><option value="tcp">TCP</option><option value="udp">UDP</option><option value="icmp">ICMP (ping)</option><option value="icmpv6">ICMPv6</option></select></label>
+              <label class="field"><span>Largest file (MB)</span><input type="number" id="c-maxmb" min="16" max="8192" value="256" inputmode="numeric"></label>
+            </div>
+            <label class="field"><span>Save captures in</span><div class="toolbar"><input type="text" id="c-folder" class="wide grow" maxlength="400" autocomplete="off" spellcheck="false" aria-label="Capture folder"><button type="button" id="c-browse">Browse…</button></div></label>
+            <div class="toolbar"><button type="button" id="cap-start" class="primary">Start capture</button><span class="small muted" id="cap-start-hint"></span></div>
+            <p class="small muted">Filters match traffic in either direction. If the largest file is reached, the oldest packets are overwritten. Files are saved as .pcapng (Wireshark and most tools open them).</p>
+          </div>
+          <div class="panel" id="cap-result" hidden>
+            <h2>Last capture</h2>
+            <div id="cap-result-body" class="stack tight"></div>
+            <div class="toolbar"><button type="button" id="cap-open-folder">Open folder</button><button type="button" id="cap-open-ws">Open in Wireshark</button><span class="small muted" id="cap-ws-hint"></span></div>
+          </div>
+        </div>
+
         <div id="v-settings" class="stack" hidden>
           <div class="panel">
             <h2>Scanning</h2>
@@ -80,7 +112,8 @@
             <h2>About &amp; privacy</h2>
             <ul class="plain">
               <li>WifiScope reads the same Wi-Fi list Windows has (<code>netsh wlan show networks mode=bssid</code>) and asks the adapter for a fresh scan. It never connects to a network, changes a setting, or sends anything over the internet.</li>
-              <li>Nothing is saved to disk except these two settings. Scan results and the signal graph live in memory only.</li>
+              <li>Nothing is saved to disk except these settings (scan interval, units and the capture folder) and the capture files you ask for. Scan results and the signal graph live in memory only.</li>
+              <li><b>Packet capture</b> uses Windows' built-in Packet Monitor (<code>pktmon</code>), which needs administrator rights. It records this PC's own traffic to a .pcapng file you choose and stops itself when you stop, quit or hit a limit. It is not Wi-Fi monitor mode, so it cannot see other devices.</li>
               <li>On Windows 11, apps can only see nearby networks when <b>Location services</b> and <b>Let desktop apps access your location</b> are on. WifiScope tells you if that is the problem. It does not use your location for anything.</li>
               <li>Signal in dBm is an estimate from Windows' percentage (percent ÷ 2 − 100). Channel width and exact transmit power are not available from Windows' text output.</li>
               <li>Channel advice weighs nearby networks by overlap and strength. It ignores your own router's other radios, so it will not tell you to move away from yourself. Changing channels is done in your router's settings.</li>

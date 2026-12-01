@@ -59,10 +59,20 @@ def find_edge():
     return shutil.which("msedge")
 
 
+def _arg_int(flag):
+    if flag in ARGV:
+        try:
+            return int(ARGV[ARGV.index(flag) + 1])
+        except (IndexError, ValueError):
+            pass
+    return None
+
+
 def open_window(url):
     edge = find_edge() if os.name == "nt" else None
     if edge:
-        profile = os.path.join(storage.DATA_DIR, "window-profile")
+        # an elevated Edge must not share a profile with a normal Edge window that is still closing
+        profile = os.path.join(storage.DATA_DIR, "window-profile-admin" if "--elevated" in ARGV else "window-profile")
         try:
             return subprocess.Popen([edge, "--app=" + url, "--user-data-dir=" + profile, "--no-first-run",
                                      "--no-default-browser-check", "--disable-extensions", "--disable-sync",
@@ -117,9 +127,21 @@ def already_running(port):
     return False
 
 
+def wait_for_pid(pid, timeout=30.0):
+    """Relaunched as administrator: wait until the non-elevated copy that asked for it has exited (it owns the port and mutex)."""
+    import capture
+    end = time.time() + timeout
+    while time.time() < end and capture.pid_alive(pid):
+        time.sleep(0.25)
+
+
 def main():
     import server  # imported late so the port env var and logging are already set up
-    url = f"http://{server.HOST}:{server.PORT}/"
+    server.ELEVATED_ARG = "--elevated" in ARGV
+    old = _arg_int("--wait-pid")
+    if old:
+        wait_for_pid(old)
+    url = f"http://{server.HOST}:{server.PORT}/" + ("#capture" if server.ELEVATED_ARG else "")
     no_window = "--no-window" in ARGV
     try:
         if already_running(server.PORT):

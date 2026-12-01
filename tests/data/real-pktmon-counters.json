@@ -1,0 +1,19 @@
+[
+    {
+        "Group":"Killer(R) Wi-Fi 6 AX1650x 160MHz Wireless Network Adapter (200NGW)",
+        "Components":[
+            {
+                "Name":"Killer(R) Wi-Fi 6 AX1650x 160MHz Wireless Network Adapter (200NGW)",
+                "Id":14,
+                "Counters":[
+                    {
+                        "Name":"Upper",
+                        "Type":"Flows",
+                        "Inbound":{ "DirectionTag":"Rx", "Packets":4, "Bytes":376 },
+                        "Outbound":{ "DirectionTag":"Tx", "Packets":4, "Bytes":368 }
+                    }
+                ]
+            }
+        ]
+    }
+]

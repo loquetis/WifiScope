@@ -39,3 +39,6 @@ canvas.chart { width: 100%; height: 300px; display: block; }
 .alts { color: var(--muted); font-size: 12px; }
 
 .card.compact .value { font-size: 15px; line-height: 1.4; padding-top: 4px; }
+.mono { font-family: Consolas, "Cascadia Mono", monospace; overflow-wrap: anywhere; }
+#cap-form .field input[type="number"], #cap-form .field select { width: 100%; box-sizing: border-box; }
+.note { margin: 0; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); }

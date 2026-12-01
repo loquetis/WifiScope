@@ -5,7 +5,7 @@ import os
 APP = "WifiScope"
 DATA_DIR = os.environ.get("WIFISCOPE_DATA") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), APP)
 INTERVALS = (0, 10, 15, 30, 60)          # seconds between scans; 0 = only when asked
-DEFAULTS = {"interval": 15, "units": "percent"}
+DEFAULTS = {"interval": 15, "units": "percent", "capture_dir": ""}
 
 
 def _atomic_write(path, text):
@@ -14,6 +14,10 @@ def _atomic_write(path, text):
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)
     os.replace(tmp, path)
+
+
+def _valid_dir(v):
+    return isinstance(v, str) and (v == "" or (len(v) <= 400 and "\x00" not in v and os.path.isabs(v)))
 
 
 class Settings:
@@ -30,6 +34,8 @@ class Settings:
             self.data["interval"] = raw["interval"]
         if raw.get("units") in ("percent", "dbm"):
             self.data["units"] = raw["units"]
+        if _valid_dir(raw.get("capture_dir")):
+            self.data["capture_dir"] = raw["capture_dir"]
 
     def update(self, body):
         new = dict(self.data)
@@ -41,6 +47,10 @@ class Settings:
             elif k == "units":
                 if v not in ("percent", "dbm"):
                     raise ValueError("units must be percent or dbm")
+                new[k] = v
+            elif k == "capture_dir":
+                if not _valid_dir(v):
+                    raise ValueError("capture_dir must be a full folder path")
                 new[k] = v
             else:
                 raise ValueError("unknown setting %s" % k)

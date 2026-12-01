@@ -8,10 +8,21 @@ R = Results(); ok = R.ok
 PORT = 18823; os.environ["WIFISCOPE_PORT"] = str(PORT)
 tmp = tempfile.mkdtemp(prefix="wsu-"); os.environ["WIFISCOPE_DATA"] = tmp
 import server
+from fakepktmon import FakePktmon
+import json as _json
 HOST = "<img src=x onerror=window.__pwn=1>"
 nets = APS + [dict(ssid=HOST, auth="WPA2-Personal", enc="CCMP", aps=[dict(mac="ab:cd:ef:00:00:01", sig=55, radio="802.11n", band="2.4", ch=11)])]
 fake = FakeNetsh(nets); opened = []
-server.init(netsh=fake, opener=opened.append, settle=0, settings_path=os.path.join(tmp, "settings.json"))
+class FakeDesktop:
+    def __init__(self): self.opened, self.wire, self.elev_ok, self.elev = [], [], False, 0
+    def browse_folder(self, start): return ""
+    def open_folder(self, folder, select=None): self.opened.append((folder, select))
+    def open_wireshark(self, exe, path): self.wire.append(path)
+    def elevate(self, port=None): self.elev += 1; return self.elev_ok
+fp = FakePktmon(packets_per_poll=7); desk = FakeDesktop(); admin = [False]
+_l = _json.loads(fp.list_json); _l[0]["Components"][0]["Name"] = HOST + " Wi-Fi"; fp.list_json = _json.dumps(_l)
+server.init(netsh=fake, opener=opened.append, settle=0, settings_path=os.path.join(tmp, "settings.json"), pktmon=fp, admin=lambda: admin[0], desktop=desk, data_dir=tmp)
+server.CAP.poll = 0.1
 server.on_start(); httpd = server.build_server(PORT); threading.Thread(target=httpd.serve_forever, daemon=True).start()
 URL = "http://127.0.0.1:%d/" % PORT
 errors = []
@@ -80,6 +91,32 @@ with sync_playwright() as p:
     pg.click("[data-view='signal']"); ok("signal view when not connected", until(lambda: "Not connected" in pg.inner_text("#conn-card")))
     pg.wait_for_timeout(3300); fake.networks_text = nets_text(nets); fake.iface_text = if_text(); pg.click("#btn-scan"); pg.click("[data-view='networks']")
     ok("recovers", until(lambda: pg.locator("#rows tr").count() == 10 and pg.locator(".notice").count() == 0, 10))
+    # ---------------------------------------------------------------- packet capture tab
+    import capture as _cap
+    capdir = os.path.join(tmp, "caps"); _cap.find_wireshark = lambda: None
+    pg.click("[data-view='capture']"); pg.wait_for_selector("#cap-honest")
+    ok("capture tab: honest about what Windows captures", until(lambda: "own traffic" in pg.inner_text("#cap-honest") and "monitor mode" in pg.inner_text("#cap-honest")))
+    ok("not admin: clear 'Run as administrator' banner, Start disabled", until(lambda: "Run as administrator" in pg.inner_text("#cap-banners") and pg.is_disabled("#cap-start") and pg.locator("#cap-banners button", has_text="Restart as administrator").count() == 1))
+    pg.click("#cap-banners button"); ok("UAC refused: message toast, page still works", until(lambda: "not granted" in pg.inner_text("#toast")) and desk.elev == 1 and pg.locator("#cap-form").count() == 1)
+    admin[0] = True; pg.click("[data-view='networks']"); pg.click("[data-view='capture']")
+    ok("admin: banner gone, Start enabled, Wi-Fi adapter preselected", until(lambda: pg.locator("#cap-banners .notice").count() == 0 and not pg.is_disabled("#cap-start")) and pg.input_value("#c-adapter") == "14", pg.inner_text("#cap-banners"))
+    ok("hostile adapter name stays text", pg.locator("#c-adapter option", has_text="onerror").count() == 1 and pg.evaluate("window.__pwn") is None and pg.evaluate("document.querySelectorAll('img[src=x]').length") == 0)
+    pg.fill("#c-folder", capdir); pg.fill("#c-seconds", "60"); pg.fill("#c-ip", "10.1.2.3"); pg.select_option("#c-proto", "tcp"); pg.fill("#c-port", "443")
+    pg.fill("#c-ip", "bad"); pg.click("#cap-start"); ok("bad IP: toast with the reason, nothing started", until(lambda: "IP filter" in pg.inner_text("#toast")) and not fp.running)
+    pg.fill("#c-ip", "10.1.2.3"); pg.click("#cap-start")
+    ok("live panel: packets, traffic and elapsed update; form locked; Stop enabled", until(lambda: not pg.locator("#cap-live-panel").is_hidden() and "Capturing on" in pg.inner_text("#cap-live-title") and pg.locator("#cap-live .card").count() == 3 and pg.is_disabled("#c-ip") and pg.is_disabled("#cap-start")), pg.inner_text("#cap-live-title"))
+    pg.wait_for_timeout(1500); live = pg.inner_text("#cap-live")
+    ok("live packet count is non-zero and traffic shows bytes", re.search(r"packets\s*\n?\s*([1-9][\d,]*)", live, re.I) is not None and re.search(r"\d+(\.\d)? (B|KB)", live), live)
+    pg.click("#cap-stop")
+    ok("stop: result panel shows packets, size, saved path", until(lambda: not pg.locator("#cap-result").is_hidden() and "packets" in pg.inner_text("#cap-result-body") and capdir in pg.inner_text("#cap-result-body")) and pg.locator("#cap-live-panel").is_hidden() and not pg.is_disabled("#c-ip"), pg.inner_text("#cap-result-body"))
+    ok("sidebar badge cleared after stop", pg.inner_text("#n-cap") == "")
+    ok("Open in Wireshark disabled with a hint when Wireshark is missing", pg.is_disabled("#cap-open-ws") and "not installed" in pg.inner_text("#cap-ws-hint"))
+    pg.click("#cap-open-folder"); pg.wait_for_timeout(400); ok("Open folder button reaches Explorer with the file selected", desk.opened and desk.opened[-1][0] == capdir and desk.opened[-1][1].endswith(".pcapng"), desk.opened)
+    _cap.find_wireshark = lambda: "C:\\Wireshark.exe"; pg.click("[data-view='networks']"); pg.click("[data-view='capture']")
+    ok("with Wireshark present the button works", until(lambda: not pg.is_disabled("#cap-open-ws"))); pg.click("#cap-open-ws"); pg.wait_for_timeout(400); ok("Wireshark opens the saved file", len(desk.wire) == 1 and desk.wire[0].endswith(".pcapng"))
+    pg.set_viewport_size({"width": 720, "height": 800}); pg.wait_for_timeout(300)
+    ok("capture tab narrow window: no horizontal scroll", pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 2"), pg.evaluate("[document.documentElement.scrollWidth, window.innerWidth]")); pg.set_viewport_size({"width": 1280, "height": 820})
+    pg.click("[data-view='networks']")
     # narrow layout
     pg.set_viewport_size({"width": 720, "height": 800}); pg.wait_for_timeout(300)
     ok("narrow window: no horizontal page scroll", pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 2"), pg.evaluate("[document.documentElement.scrollWidth, window.innerWidth]"))
@@ -87,6 +124,7 @@ with sync_playwright() as p:
     # quit dialog
     pg.click("[data-view='settings']"); pg.click("#btn-quit"); pg.wait_for_selector(".modal"); pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
     ok("quit asks first; Esc cancels", pg.locator(".modal").count() == 0 and not server.quit_event.is_set())
+    errors = [e for e in errors if "status of 400" not in e]     # the bad-IP test provokes one on purpose
     ok("no console errors", not errors, errors[:5])
     b.close()
 R.done()
