@@ -95,7 +95,53 @@
           <div class="panel" id="cap-result" hidden>
             <h2>Last capture</h2>
             <div id="cap-result-body" class="stack tight"></div>
-            <div class="toolbar"><button type="button" id="cap-open-folder">Open folder</button><button type="button" id="cap-open-ws">Open in Wireshark</button><span class="small muted" id="cap-ws-hint"></span></div>
+            <div class="toolbar"><button type="button" id="cap-view" class="primary">View in app</button><button type="button" id="cap-open-folder">Open folder</button><button type="button" id="cap-open-ws">Open in Wireshark</button><span class="small muted" id="cap-ws-hint"></span></div>
+          </div>
+          <div class="panel" id="cap-files">
+            <div class="panel-head"><h2>Saved captures</h2><button type="button" id="cap-open-file">Open file…</button></div>
+            <div id="cap-file-list" class="stack tight"></div>
+            <p class="small muted" id="cap-files-empty">No .pcap or .pcapng files in this folder yet. Captures you save, or files you copy here, will appear in this list. You can also open a file from anywhere with Open file.</p>
+          </div>
+        </div>
+
+        <div id="v-viewer" class="stack viewer" hidden>
+          <div class="toolbar">
+            <button type="button" id="pv-back">Back to packet capture</button>
+            <div id="pv-title" class="grow"></div>
+          </div>
+          <div id="pv-warn" hidden></div>
+          <div class="toolbar wrap" id="pv-filters">
+            <input type="search" id="pv-q" class="wide grow" placeholder="Filter packets (text, address, protocol, info)…" aria-label="Filter packets" autocomplete="off" spellcheck="false" maxlength="120">
+            <label class="field tight"><span>IP</span><input type="text" id="pv-ip" placeholder="address or range" maxlength="64" autocomplete="off" spellcheck="false" aria-label="Filter by IP"></label>
+            <label class="field tight"><span>Port</span><input type="number" id="pv-port" min="1" max="65535" placeholder="any" inputmode="numeric" aria-label="Filter by port"></label>
+          </div>
+          <div class="chips" id="pv-protos" role="group" aria-label="Protocol">
+            <button type="button" class="chip on" data-proto="">All</button>
+            <button type="button" class="chip" data-proto="TCP">TCP</button>
+            <button type="button" class="chip" data-proto="UDP">UDP</button>
+            <button type="button" class="chip" data-proto="DNS">DNS</button>
+            <button type="button" class="chip" data-proto="TLS">TLS</button>
+            <button type="button" class="chip" data-proto="HTTP">HTTP</button>
+            <button type="button" class="chip" data-proto="ARP">ARP</button>
+            <button type="button" class="chip" data-proto="ICMP">ICMP</button>
+            <button type="button" class="chip" data-proto="IPv4">IPv4</button>
+            <button type="button" class="chip" data-proto="IPv6">IPv6</button>
+            <button type="button" class="chip" data-proto="802.11">802.11</button>
+            <button type="button" class="chip" data-proto="Ethernet">Ethernet</button>
+          </div>
+          <div id="pv-meta" class="small muted"></div>
+          <div class="panel pkt-panel">
+            <table class="pkt" id="pv-head"><thead><tr>
+              <th class="c-n">#</th><th class="c-t">Time</th><th class="c-a">Source</th><th class="c-a">Destination</th><th class="c-p">Protocol</th><th class="c-l">Length</th><th class="c-i">Info</th>
+            </tr></thead></table>
+            <div id="pv-scroll" class="pkt-scroll" tabindex="0" role="region" aria-label="Packets">
+              <div id="pv-sizer"></div>
+              <table class="pkt pkt-abs" id="pv-bodytbl"><tbody id="pv-rows"></tbody></table>
+            </div>
+          </div>
+          <div class="pkt-detail">
+            <div id="pv-tree" class="pkt-tree" aria-label="Decoded packet"></div>
+            <pre id="pv-hex" class="pkt-hex" aria-label="Hex dump"></pre>
           </div>
         </div>
 
@@ -113,7 +159,7 @@
             <ul class="plain">
               <li>WifiScope reads the same Wi-Fi list Windows has (<code>netsh wlan show networks mode=bssid</code>) and asks the adapter for a fresh scan. It never connects to a network, changes a setting, or sends anything over the internet.</li>
               <li>Nothing is saved to disk except these settings (scan interval, units and the capture folder) and the capture files you ask for. Scan results and the signal graph live in memory only.</li>
-              <li><b>Packet capture</b> uses Windows' built-in Packet Monitor (<code>pktmon</code>), which needs administrator rights. It records this PC's own traffic to a .pcapng file you choose and stops itself when you stop, quit or hit a limit. It is not Wi-Fi monitor mode, so it cannot see other devices.</li>
+              <li><b>Packet capture</b> uses Windows' built-in Packet Monitor (<code>pktmon</code>), which needs administrator rights. It records this PC's own traffic to a .pcapng file you choose and stops itself when you stop, quit or hit a limit. Saved captures open in the built-in packet viewer (a packet table, filters, a decode tree and a hex dump) without installing Wireshark. It is not Wi-Fi monitor mode, so it cannot see other devices.</li>
               <li>On Windows 11, apps can only see nearby networks when <b>Location services</b> and <b>Let desktop apps access your location</b> are on. WifiScope tells you if that is the problem. It does not use your location for anything.</li>
               <li>Signal in dBm is an estimate from Windows' percentage (percent ÷ 2 − 100). Channel width and exact transmit power are not available from Windows' text output.</li>
               <li>Channel advice weighs nearby networks by overlap and strength. It ignores your own router's other radios, so it will not tell you to move away from yourself. Changing channels is done in your router's settings.</li>

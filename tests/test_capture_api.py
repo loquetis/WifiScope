@@ -35,7 +35,7 @@ folder = os.path.join(tmp, "out")
 
 s, c = get("/api/capture")
 ok("GET /api/capture: not admin -> admin false, no adapters, honesty text, folder default", s == 200 and c["admin"] is False and c["adapters"] == [] and "own traffic" in c["honesty"] and c["state"] == "idle" and c["folder"] and c["pktmon"], c)
-ok("version is 1.1.0", get("/api/status")[1]["version"] == "1.1.0")
+ok("version is 1.2.0", get("/api/status")[1]["version"] == "1.2.0")
 for p in ("start", "stop", "elevate", "browse", "open-folder", "open-wireshark"):
     ok("POST /api/capture/%s without the token -> 403" % p, req("/api/capture/" + p, "POST", b"{}", {"Content-Type": "application/json"})[0] == 403)
 s, r = post("/api/capture/start", {"folder": folder})

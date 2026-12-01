@@ -4,7 +4,7 @@ a = Analysis(
     ['launcher.py'],
     pathex=['.'],
     datas=[('web', 'web')],
-    hiddenimports=['server', 'wifi', 'storage', 'appserver', 'capture'],
+    hiddenimports=['server', 'wifi', 'storage', 'appserver', 'capture', 'viewer'],
     excludes=['tkinter', 'unittest', 'pydoc', 'test', 'numpy'],
 )
 pyz = PYZ(a.pure)

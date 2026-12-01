@@ -11,6 +11,7 @@ import time
 import appserver
 import capture
 import storage
+import viewer
 import wifi
 from appserver import BadRequest
 
@@ -18,7 +19,7 @@ kit = appserver.Kit("WifiScope", "WIFISCOPE_PORT", 8775)
 HOST, PORT = appserver.HOST, kit.port
 last_seen = kit.last_seen
 build_server = kit.build_server
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 log = logging.getLogger("wifiscope.server")
 quit_event = threading.Event()
 ACTIVE_WINDOW = 45.0
@@ -133,14 +134,16 @@ SETTINGS = None
 OPENER = None
 CAP = None
 DESKTOP = None
+VIEW = None
 ELEVATED_ARG = False
 
 
 def init(netsh=None, opener=None, settle=4.0, settings_path=None, pktmon=None, admin=None, desktop=None, data_dir=None):
-    global M, SETTINGS, OPENER, CAP, DESKTOP
+    global M, SETTINGS, OPENER, CAP, DESKTOP, VIEW
     SETTINGS = storage.Settings(settings_path)
     DESKTOP = desktop or capture.Desktop()
     CAP = capture.CaptureManager(pktmon, data_dir or storage.DATA_DIR, admin)
+    VIEW = viewer.Store()
     OPENER = opener or (lambda uri: os.startfile(uri))      # noqa: S606 - fixed Windows settings URI only
     M = Monitor(netsh or wifi.Netsh(), SETTINGS, lambda: time.time() - kit.last_seen() < ACTIVE_WINDOW, settle)
 
@@ -348,3 +351,60 @@ def capture_open_wireshark(_b):
         return {"ok": True}
     except OSError as e:
         return {"ok": False, "error": "Could not start Wireshark: %s" % e}
+
+
+# ---------------------------------------------------------------------------------------------- packet viewer
+@kit.get("/api/captures")
+def captures(_q):
+    folder = _cap_folder()
+    return {"folder": folder, "files": viewer.list_captures(folder)}
+
+
+@kit.post("/api/viewer/open")
+def viewer_open(body):
+    path = (body or {}).get("path") if isinstance(body, dict) else ""
+    try:
+        return {"ok": True, "capture": VIEW.open(path or "", folders=[_cap_folder()])}
+    except viewer.ViewerError as e:
+        raise BadRequest(str(e)) from None
+
+
+@kit.post("/api/viewer/browse")
+def viewer_browse(_b):
+    try:
+        path = DESKTOP.browse_file(_cap_folder())
+    except (capture.CaptureError, AttributeError) as e:
+        return {"ok": False, "error": str(e) if isinstance(e, capture.CaptureError) else "The file picker is only available on Windows."}
+    if not path:
+        return {"ok": True, "picked": False}
+    VIEW.allow(path)
+    try:
+        return {"ok": True, "picked": True, "capture": VIEW.open(path, folders=[_cap_folder()])}
+    except viewer.ViewerError as e:
+        raise BadRequest(str(e)) from None
+
+
+@kit.get("/api/viewer")
+def viewer_meta(q):
+    try:
+        return VIEW.meta(q.get("id") or "")
+    except viewer.ViewerError as e:
+        raise BadRequest(str(e)) from None
+
+
+@kit.get("/api/viewer/packets")
+def viewer_packets(q):
+    try:
+        return VIEW.packets(q.get("id") or "", offset=q.get("offset") or 0, limit=q.get("limit") or 100,
+                            q=q.get("q") or "", proto=q.get("proto") or "", ip=q.get("ip") or "", port=q.get("port") or None)
+    except viewer.ViewerError as e:
+        raise BadRequest(str(e)) from None
+
+
+@kit.get("/api/viewer/packet")
+def viewer_packet(q):
+    try:
+        return VIEW.packet(q.get("id") or "", q.get("n"))
+    except viewer.ViewerError as e:
+        raise BadRequest(str(e)) from None
+

@@ -10,7 +10,7 @@
   const sigClass = (p) => (p >= 65 ? "good" : p >= 40 ? "ok" : "poor");
   const hue = (s) => { let h = 0; for (const c of s || "?") h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 
-  const TITLES = { networks: "Networks", channels: "Channels", signal: "Signal graph", capture: "Packet capture", settings: "Settings & about" };
+  const TITLES = { networks: "Networks", channels: "Channels", signal: "Signal graph", capture: "Packet capture", viewer: "Packet viewer", settings: "Settings & about" };
   function show(v) {
     S.view = v;
     document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
@@ -187,10 +187,11 @@
   // ------------------------------------------------------------------ packet capture
   const bytes = window.Kit.bytes, dur = window.Kit.dur;
   const CAPFIELDS = ["c-adapter", "c-pktsize", "c-seconds", "c-packets", "c-ip", "c-port", "c-proto", "c-maxmb"];
-  let capFolderTouched = false, capBusy = false, capAdapterTouched = false;
+  let capFolderTouched = false, capBusy = false, capAdapterTouched = false, capFiles = [], capPrevState = "idle", capAuto = "";
   async function loadCapture(force) {
     try {
       const c = await api("/api/capture" + (force ? "?refresh=1" : ""));
+      try { const f = await api("/api/captures"); capFiles = f.files || []; c.files = capFiles; } catch (e) { c.files = capFiles; }
       S.cap = c; renderCapture(c);
     } catch (e) { toast(e.message, true); }
   }
@@ -226,6 +227,12 @@
     const last = c.last;
     $("#cap-result").hidden = !last;
     if (last) renderLast(c, last);
+    renderCapFiles(c.files || capFiles);
+    if (capPrevState !== "idle" && c.state === "idle" && last && last.valid && last.file && capAuto !== last.file) {
+      capAuto = last.file;
+      openViewer(last.file);
+    }
+    capPrevState = c.state;
   }
   function renderLive(r) {
     const card = (l, v, sub) => el("div", { className: "card" }, el("div", { className: "label", text: l }), el("div", { className: "value", text: v }), el("div", { className: "sub", text: sub || "" }));
@@ -250,7 +257,8 @@
     const LT = { 1: "Ethernet frames", 105: "802.11 Wi-Fi frames", 101: "raw IP packets" };
     if (l.valid && l.interfaces && l.interfaces.length) b.appendChild(el("div", { className: "small muted", text: "In the file: " + l.interfaces.map((i) => i.name + " (" + (LT[i.linktype] || "link type " + i.linktype) + ", " + num(i.packets) + ")").join("; ") + "." }));
     $("#cap-open-ws").disabled = !(l.valid && c.wireshark);
-    $("#cap-ws-hint").textContent = c.wireshark ? "" : "Wireshark is not installed (wireshark.org). The .pcapng opens in any packet viewer.";
+    $("#cap-view").disabled = !l.valid;
+    $("#cap-ws-hint").textContent = c.wireshark ? "" : "Wireshark is not installed (wireshark.org). You can still view the file in this app.";
   }
   function capBody() {
     const n = (id) => { const v = $("#" + id).value.trim(); return v === "" ? null : Number(v); };
@@ -277,7 +285,171 @@
       document.body.textContent = "Restarting WifiScope as administrator… approve the Windows prompt. A new WifiScope window opens in a moment; you can close this one.";
     } catch (e) { toast(e.message, true); }
   }
+
+  function renderCapFiles(files) {
+    const box = clear($("#cap-file-list"));
+    $("#cap-files-empty").hidden = !!(files && files.length);
+    for (const f of files || []) {
+      const when = f.mtime ? new Date(f.mtime * 1000).toLocaleString() : "";
+      const open = el("button", { type: "button", className: "small", text: "Open" });
+      open.addEventListener("click", () => openViewer(f.path));
+      box.appendChild(el("div", { className: "cap-file" },
+        el("div", { className: "grow" }, el("div", { className: "name", text: f.name }), el("div", { className: "small muted", text: window.Kit.bytes(f.size) + (when ? " · " + when : "") })),
+        open));
+    }
+  }
+
+  const ROW = 28;
+  const PV = { id: "", meta: null, matched: 0, rows: [], selected: 0, q: "", proto: "", ip: "", port: "", seq: 0, timer: null };
+
+  async function openViewer(path) {
+    try {
+      const r = await post("/api/viewer/open", { path });
+      if (!r.ok) { toast(r.error || "Could not open that capture", true); return; }
+      startViewer(r.capture);
+    } catch (e) { toast(e.message, true); }
+  }
+  function startViewer(meta) {
+    PV.id = meta.id; PV.meta = meta; PV.matched = meta.count || 0; PV.rows = []; PV.selected = 0;
+    PV.q = ""; PV.proto = ""; PV.ip = ""; PV.port = "";
+    $("#pv-q").value = ""; $("#pv-ip").value = ""; $("#pv-port").value = "";
+    document.querySelectorAll("#pv-protos .chip").forEach((b) => b.classList.toggle("on", b.dataset.proto === ""));
+    const warn = $("#pv-warn");
+    warn.hidden = !meta.warning;
+    warn.className = meta.warning ? "notice warn" : "";
+    warn.textContent = meta.warning || "";
+    const n = window.Kit.num(meta.count) + (meta.count === 1 ? " packet" : " packets");
+    $("#pv-title").textContent = meta.name + "  ·  " + n + "  ·  " + window.Kit.bytes(meta.size);
+    show("viewer");
+    $("#pv-scroll").scrollTop = 0;
+    clear($("#pv-tree")).appendChild(el("div", { className: "muted small", text: "Click a packet to see a decode tree and a hex dump." }));
+    $("#pv-hex").textContent = "";
+    pvEnsure(true);
+  }
+  function pvQuery() {
+    const p = new URLSearchParams({ id: PV.id, q: PV.q, proto: PV.proto, ip: PV.ip, port: PV.port });
+    return p;
+  }
+  async function pvEnsure(reset) {
+    if (!PV.id) return;
+    const seq = ++PV.seq;
+    if (reset) PV.rows = [];
+    const elScroll = $("#pv-scroll");
+    const start = Math.max(0, Math.floor((elScroll.scrollTop || 0) / ROW) - 15);
+    const limit = Math.ceil((elScroll.clientHeight || 360) / ROW) + 40;
+    let need = !PV.rows.length || PV.rows.length !== PV.matched;
+    if (!need) {
+      for (let i = start; i < start + limit && i < PV.matched; i++) { if (!PV.rows[i]) { need = true; break; } }
+    }
+    if (need) {
+      try {
+        const r = await api("/api/viewer/packets?" + pvQuery().toString() + "&offset=" + start + "&limit=" + limit);
+        if (seq !== PV.seq) return;
+        PV.matched = r.matched;
+        if (PV.rows.length !== r.matched) PV.rows = new Array(r.matched);
+        r.packets.forEach((pkt, i) => { PV.rows[start + i] = pkt; });
+      } catch (e) { if (seq === PV.seq) toast(e.message, true); return; }
+    }
+    if (seq !== PV.seq) return;
+    pvPaint();
+  }
+  function pvPaint() {
+    const total = PV.matched;
+    $("#pv-sizer").style.height = Math.max(total * ROW, ROW) + "px";
+    const filt = PV.q || PV.proto || PV.ip || PV.port;
+    $("#pv-meta").textContent = filt
+      ? window.Kit.num(total) + " of " + window.Kit.num((PV.meta && PV.meta.count) || 0) + " packets match the filter."
+      : (total ? window.Kit.num(total) + " packets. Click a row for details." : "This file has no packets.");
+    const elScroll = $("#pv-scroll");
+    const start = Math.max(0, Math.floor((elScroll.scrollTop || 0) / ROW));
+    const n = Math.ceil((elScroll.clientHeight || 360) / ROW) + 8;
+    $("#pv-bodytbl").style.transform = "translateY(" + (start * ROW) + "px)";
+    const body = clear($("#pv-rows"));
+    if (!total) {
+      body.appendChild(el("tr", {}, el("td", { colspan: "7", className: "muted", text: filt ? "No packets match this filter." : "No packets in this file." })));
+      return;
+    }
+    for (let i = start; i < start + n && i < total; i++) {
+      const pkt = PV.rows[i];
+      if (!pkt) continue;
+      const tr = el("tr", { className: pkt.n === PV.selected ? "on" : "", "data-n": String(pkt.n) },
+        el("td", { className: "c-n mono", text: String(pkt.n) }),
+        el("td", { className: "c-t mono", text: pkt.t }),
+        el("td", { className: "c-a mono", text: pkt.src || "" }),
+        el("td", { className: "c-a mono", text: pkt.dst || "" }),
+        el("td", { className: "c-p", text: pkt.proto || "" }),
+        el("td", { className: "c-l mono", text: String(pkt.len) }),
+        el("td", { className: "c-i", text: pkt.info || "", title: pkt.info || "" })
+      );
+      tr.addEventListener("click", () => selectPacket(pkt.n));
+      body.appendChild(tr);
+    }
+  }
+  function renderTree(nodes, parent) {
+    for (const n of nodes || []) {
+      parent.appendChild(el("div", { className: "tree-row" },
+        el("div", { className: "tree-name", text: n.name || "" }),
+        n.detail ? el("div", { className: "tree-det", text: n.detail }) : null));
+      if (n.kids && n.kids.length) {
+        const sub = el("div", { className: "tree-kids" });
+        renderTree(n.kids, sub);
+        parent.appendChild(sub);
+      }
+    }
+  }
+  async function selectPacket(n) {
+    PV.selected = n;
+    pvPaint();
+    try {
+      const r = await api("/api/viewer/packet?id=" + encodeURIComponent(PV.id) + "&n=" + n);
+      const tree = clear($("#pv-tree"));
+      renderTree(r.tree || [], tree);
+      $("#pv-hex").textContent = r.hex || "";
+    } catch (e) { toast(e.message, true); }
+  }
+  function pvFilterChange() {
+    PV.q = $("#pv-q").value;
+    PV.ip = $("#pv-ip").value.trim();
+    PV.port = $("#pv-port").value.trim();
+    clearTimeout(PV.timer);
+    PV.timer = setTimeout(() => { $("#pv-scroll").scrollTop = 0; pvEnsure(true); }, 150);
+  }
+  $("#pv-q").addEventListener("input", pvFilterChange);
+  $("#pv-ip").addEventListener("input", pvFilterChange);
+  $("#pv-port").addEventListener("input", pvFilterChange);
+  document.querySelectorAll("#pv-protos .chip").forEach((b) => b.addEventListener("click", () => {
+    PV.proto = b.dataset.proto || "";
+    document.querySelectorAll("#pv-protos .chip").forEach((x) => x.classList.toggle("on", x === b));
+    $("#pv-scroll").scrollTop = 0;
+    pvEnsure(true);
+  }));
+  $("#pv-scroll").addEventListener("scroll", () => pvEnsure(false));
+  $("#pv-back").addEventListener("click", () => show("capture"));
+  $("#cap-view").addEventListener("click", () => { const f = S.cap && S.cap.last && S.cap.last.file; if (f) openViewer(f); });
+  $("#cap-open-file").addEventListener("click", async () => {
+    try {
+      const r = await post("/api/viewer/browse", {});
+      if (!r.ok) { toast(r.error, true); return; }
+      if (r.picked) startViewer(r.capture);
+    } catch (e) { toast(e.message, true); }
+  });
+  $("#pv-scroll").addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const dir = e.key === "ArrowDown" ? 1 : -1;
+    let idx = PV.rows.findIndex((p) => p && p.n === PV.selected);
+    if (idx < 0) idx = Math.max(0, Math.floor($("#pv-scroll").scrollTop / ROW));
+    const next = Math.max(0, Math.min(PV.matched - 1, idx + dir));
+    const pkt = PV.rows[next];
+    if (pkt) {
+      const top = next * ROW, elScroll = $("#pv-scroll");
+      if (top < elScroll.scrollTop) elScroll.scrollTop = top;
+      if (top + ROW > elScroll.scrollTop + elScroll.clientHeight) elScroll.scrollTop = top + ROW - elScroll.clientHeight;
+      selectPacket(pkt.n);
+    }
+  });
+
   if (location.hash === "#capture") show("capture");
-  window.addEventListener("resize", () => { if (S.view === "channels") renderBands(); else if (S.view === "signal" && S.sig) renderSignal(); });
+  window.addEventListener("resize", () => { if (S.view === "channels") renderBands(); else if (S.view === "signal" && S.sig) renderSignal(); else if (S.view === "viewer") pvPaint(); });
   tick();
 })();

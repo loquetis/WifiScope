@@ -16,6 +16,7 @@ fake = FakeNetsh(nets); opened = []
 class FakeDesktop:
     def __init__(self): self.opened, self.wire, self.elev_ok, self.elev = [], [], False, 0
     def browse_folder(self, start): return ""
+    def browse_file(self, start): return ""
     def open_folder(self, folder, select=None): self.opened.append((folder, select))
     def open_wireshark(self, exe, path): self.wire.append(path)
     def elevate(self, port=None): self.elev += 1; return self.elev_ok
@@ -108,10 +109,29 @@ with sync_playwright() as p:
     pg.wait_for_timeout(1500); live = pg.inner_text("#cap-live")
     ok("live packet count is non-zero and traffic shows bytes", re.search(r"packets\s*\n?\s*([1-9][\d,]*)", live, re.I) is not None and re.search(r"\d+(\.\d)? (B|KB)", live), live)
     pg.click("#cap-stop")
-    ok("stop: result panel shows packets, size, saved path", until(lambda: not pg.locator("#cap-result").is_hidden() and "packets" in pg.inner_text("#cap-result-body") and capdir in pg.inner_text("#cap-result-body")) and pg.locator("#cap-live-panel").is_hidden() and not pg.is_disabled("#c-ip"), pg.inner_text("#cap-result-body"))
+    ok("stop: the packet viewer opens on the saved capture", until(lambda: not pg.locator("#v-viewer").is_hidden() and pg.locator("#pv-rows tr").count() >= 1 and "packet" in pg.inner_text("#pv-title").lower()), pg.inner_text("#pv-title") if pg.locator("#pv-title").count() else "no title")
+    pg.locator("#pv-rows tr").first.click()
+    ok("clicking a packet shows a decode tree and a hex dump", until(lambda: "Internet Protocol" in pg.inner_text("#pv-tree") and "0000" in pg.inner_text("#pv-hex")), pg.inner_text("#pv-tree")[:200])
+    pg.fill("#pv-q", "10.0.0.1")
+    ok("text filter reports how many packets match", until(lambda: "match the filter" in pg.inner_text("#pv-meta")), pg.inner_text("#pv-meta"))
+    pg.fill("#pv-q", "")
+    pg.locator("#pv-protos .chip", has_text="TCP").click()
+    ok("quick filter TCP keeps matching rows", until(lambda: "match the filter" in pg.inner_text("#pv-meta") and pg.locator("#pv-rows tr").count() >= 1))
+    pg.locator("#pv-protos .chip", has_text="All").click()
+    pg.click("#pv-back")
+    ok("back: result panel shows packets, size, saved path", until(lambda: not pg.locator("#cap-result").is_hidden() and "packets" in pg.inner_text("#cap-result-body") and capdir in pg.inner_text("#cap-result-body")) and not pg.is_disabled("#c-ip"), pg.inner_text("#cap-result-body"))
     ok("sidebar badge cleared after stop", pg.inner_text("#n-cap") == "")
-    ok("Open in Wireshark disabled with a hint when Wireshark is missing", pg.is_disabled("#cap-open-ws") and "not installed" in pg.inner_text("#cap-ws-hint"))
+    ok("View in app is enabled; Open in Wireshark disabled with a hint when Wireshark is missing", (not pg.is_disabled("#cap-view")) and pg.is_disabled("#cap-open-ws") and "not installed" in pg.inner_text("#cap-ws-hint"))
     pg.click("#cap-open-folder"); pg.wait_for_timeout(400); ok("Open folder button reaches Explorer with the file selected", desk.opened and desk.opened[-1][0] == capdir and desk.opened[-1][1].endswith(".pcapng"), desk.opened)
+    import synthcap
+    demo = os.path.join(capdir, "demo.pcapng"); synthcap.write_demo(demo)
+    pg.click("[data-view='networks']"); pg.click("[data-view='capture']")
+    ok("saved captures list includes the demo file", until(lambda: "demo.pcapng" in pg.inner_text("#cap-file-list")))
+    pg.locator(".cap-file", has_text="demo.pcapng").locator("button", has_text="Open").click()
+    ok("Open from the list shows HTTP and DNS in the demo capture", until(lambda: not pg.locator("#v-viewer").is_hidden() and "demo.pcapng" in pg.inner_text("#pv-title") and pg.locator("#pv-rows tr", has_text="HTTP").count() >= 1), pg.inner_text("#pv-title") + pg.inner_text("#pv-rows")[:300])
+    pg.locator("#pv-rows tr", has_text="HTTP").first.click()
+    ok("HTTP packet decodes to the request line and hex contains GET", until(lambda: "GET /index.html" in pg.inner_text("#pv-tree") + pg.inner_text("#pv-hex")))
+    pg.click("#pv-back")
     _cap.find_wireshark = lambda: "C:\\Wireshark.exe"; pg.click("[data-view='networks']"); pg.click("[data-view='capture']")
     ok("with Wireshark present the button works", until(lambda: not pg.is_disabled("#cap-open-ws"))); pg.click("#cap-open-ws"); pg.wait_for_timeout(400); ok("Wireshark opens the saved file", len(desk.wire) == 1 and desk.wire[0].endswith(".pcapng"))
     pg.set_viewport_size({"width": 720, "height": 800}); pg.wait_for_timeout(300)

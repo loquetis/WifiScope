@@ -1,4 +1,4 @@
-"""Packet capture for WifiScope 1.1.0, built on Windows' own Packet Monitor (pktmon.exe). No driver is installed or bundled.
+"""Packet capture for WifiScope 1.2.0, built on Windows' own Packet Monitor (pktmon.exe). No driver is installed or bundled.
 
 What it captures: the traffic this PC sends and receives through its network adapters (as Ethernet frames, even on Wi-Fi).
 It is NOT 802.11 monitor mode: it cannot see other devices' traffic or raw Wi-Fi management frames.
@@ -298,7 +298,7 @@ def merge_pcapng(parts, out_path):
         v = value.encode("utf-8")[:200]
         return struct.pack("<HH", code, len(v)) + v + b"\x00" * (-len(v) % 4)
 
-    out = [blk(0x0A0D0D0A, struct.pack("<IHHq", 0x1A2B3C4D, 1, 0, -1) + opt(4, "WifiScope 1.1.0 (Windows Packet Monitor)") + struct.pack("<HH", 0, 0))]
+    out = [blk(0x0A0D0D0A, struct.pack("<IHHq", 0x1A2B3C4D, 1, 0, -1) + opt(4, "WifiScope 1.2.0 (Windows Packet Monitor)") + struct.pack("<HH", 0, 0))]
     info, allp = [], []
     for idx, p in enumerate(parts):
         opts, pkts = read_pcapng_parts(p["path"])
@@ -745,6 +745,24 @@ class Desktop:
                                capture_output=True, timeout=600, env=env, creationflags=NO_WINDOW)
         except (OSError, subprocess.TimeoutExpired):
             raise CaptureError("Could not open the folder picker. Type the folder path instead.") from None
+        out = wifi.decode(p.stdout).strip().lstrip("\ufeff")
+        return out if out and os.path.isabs(out) else ""
+
+    def browse_file(self, start):
+        if os.name != "nt":
+            raise CaptureError("The file picker is only available on Windows. Type the path instead, or pick a file from the list.")
+        script = ("Add-Type -AssemblyName System.Windows.Forms; [Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+                  "$o=New-Object System.Windows.Forms.Form -Property @{TopMost=$true};"
+                  "$f=New-Object System.Windows.Forms.OpenFileDialog;$f.Title='Open a packet capture';"
+                  "$f.Filter='Packet captures (*.pcapng;*.pcap)|*.pcapng;*.pcap|All files (*.*)|*.*';$f.FilterIndex=1;"
+                  "if($env:WIFISCOPE_START -and (Test-Path -LiteralPath $env:WIFISCOPE_START)){$f.InitialDirectory=$env:WIFISCOPE_START};"
+                  "if($f.ShowDialog($o) -eq 'OK'){$f.FileName}")
+        env = dict(os.environ, WIFISCOPE_START=start or "")
+        try:
+            p = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-STA", "-WindowStyle", "Hidden", "-Command", script],
+                               capture_output=True, timeout=600, env=env, creationflags=NO_WINDOW)
+        except (OSError, subprocess.TimeoutExpired):
+            raise CaptureError("Could not open the file picker.") from None
         out = wifi.decode(p.stdout).strip().lstrip("\ufeff")
         return out if out and os.path.isabs(out) else ""
 

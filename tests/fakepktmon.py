@@ -10,9 +10,9 @@ def frame(kind, size, i=0):
     """kind 'eth' (Ethernet II + IPv4) or 'wifi' (802.11 data frame + LLC/SNAP + IPv4), padded to `size` bytes."""
     ip = bytes([0x45, 0, 0, 0x34, 0, i & 255, 0x40, 0, 0x40, 6, 0, 0, 10, 0, 0, 1, 10, 0, 0, 2])
     if kind == "wifi":
-        f = bytes([0x08, 0x01, 0x00, 0x80]) + bytes.fromhex("d88ed41bb207") + bytes.fromhex("50e085dcf09b") + bytes.fromhex("9c57bcaf6bd2") + b"\x00\x00" + bytes.fromhex("aaaa03000000") + b"\x08\x00" + ip
+        f = bytes([0x08, 0x01, 0x00, 0x80]) + bytes.fromhex("00005e005301") + bytes.fromhex("00005e005302") + bytes.fromhex("00005e0053aa") + b"\x00\x00" + bytes.fromhex("aaaa03000000") + b"\x08\x00" + ip
     else:
-        f = bytes.fromhex("d88ed41bb207") + bytes.fromhex("50e085dcf09b") + b"\x08\x00" + ip
+        f = bytes.fromhex("00005e005301") + bytes.fromhex("00005e005302") + b"\x08\x00" + ip
     return (f + b"\x00" * size)[:max(size, len(f))]
 
 
