@@ -1,0 +1,90 @@
+name: Bug report
+description: Report a problem with WifiScope
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please fill in as much detail as you can.
+        Do **not** use this form for security vulnerabilities. See [SECURITY.md](https://github.com/loquetis/WifiScope/blob/main/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: WifiScope version
+      description: Shown in the app, or in README / CHANGELOG (for example 1.2.0).
+      placeholder: "1.2.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Windows version
+      description: WifiScope is a Windows app. Packet capture needs Windows Packet Monitor (pktmon).
+      options:
+        - Windows 11
+        - Windows 10
+        - Other / not sure
+    validations:
+      required: true
+  - type: input
+    id: os_build
+    attributes:
+      label: Windows build or extra platform details
+      description: Optional. Example Windows display language, Wi-Fi adapter, or whether you ran as administrator.
+      placeholder: "Windows 11 24H2, Wi-Fi adapter, ran as administrator"
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Networks list
+        - Channel congestion
+        - Signal graph
+        - Packet capture
+        - Packet viewer
+        - Settings / data folder
+        - Launch / window / single instance
+        - Build or tests
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start WifiScope
+        2. Open ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Paste relevant lines from `%APPDATA%\WifiScope\wifiscope.log` (or `WIFISCOPE_DATA` if set). Redact SSIDs or other private details if needed.
+      render: shell
+    validations:
+      required: false
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Drag and drop screenshots of the problem.
+    validations:
+      required: false

@@ -1,0 +1,71 @@
+name: Feature request
+description: Suggest an idea or improvement for WifiScope
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement. WifiScope is a Windows Wi-Fi analyzer: nearby networks, channel congestion, signal graph, packet capture of this PC's own traffic, and an in-app packet viewer.
+  - type: input
+    id: version
+    attributes:
+      label: WifiScope version
+      description: The version you are using, if any (for example 1.2.0).
+      placeholder: "1.2.0"
+    validations:
+      required: false
+  - type: dropdown
+    id: os
+    attributes:
+      label: Windows version
+      options:
+        - Windows 11
+        - Windows 10
+        - Other / not sure
+        - Not applicable
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Networks list
+        - Channel congestion
+        - Signal graph
+        - Packet capture
+        - Packet viewer
+        - Settings / data folder
+        - Launch / window
+        - Build, packaging, or tests
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or opportunity
+      description: What is missing or hard to do today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How should WifiScope behave?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional context
+      description: Screenshots, mockups, or examples from other tools.
+    validations:
+      required: false
