@@ -18,3 +18,8 @@ Wi-Fi analyzer: nearby networks, channel congestion with a recommended channel, 
 - **Run:** `WifiScope.exe` (`--no-window`, `--port N`). Build: `build.ps1` (PyInstaller one-file, windowed; edit the venv path at the top).
 - **Tests:** `python tests/test_engine.py` (parsers, analysis), `tests/test_server.py`, `tests/uitest.py` (Playwright), `tests/test_should_exit.py`, `tests/test_single_instance.py`, `tests/test_capture.py` (capture engine, pcapng validator, crash recovery), `tests/test_capture_api.py`, `tests/test_viewer.py` and `tests/test_viewer_api.py` (synthetic captures only, including a 50,000-packet file) (fake pktmon, recorded from a real Windows 11 machine); `tests/test_windows.py` reads the real netsh output on Windows (read-only); `tests/test_capture_windows.py` runs a real pktmon capture (run it as administrator; it skips the capture part otherwise).
 - **Not code-signed.** SmartScreen may warn.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
+
