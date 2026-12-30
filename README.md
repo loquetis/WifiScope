@@ -23,3 +23,6 @@ Wi-Fi analyzer: nearby networks, channel congestion with a recommended channel, 
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
 
+## License
+
+MIT, see [LICENSE](LICENSE).
